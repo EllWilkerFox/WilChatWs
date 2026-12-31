@@ -15,6 +15,7 @@ mkdir -p "$ROOT/dist"
 
 echo "==> Copiando archivos web a assets"
 rm -rf "$A/assets/www" app/www/dl
+mkdir -p "$A/assets"
 cp -r "$ROOT/app/www" "$A/assets/www"
 
 echo "==> Compilando recursos"
