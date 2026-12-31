@@ -270,8 +270,7 @@ function renderStatuses() {
   const mine = STATUSES.find(g => g.profile.id === ME.id);
   let html = `<div class="status-card" id="my-status-card">
       <div class="status-ring"><span class="av" style="background:${hashColor(ME.id)}">${ME.avatar_url ? `<img src="${esc(ME.avatar_url)}">` : esc(initials(ME.display_name || ME.username))}</span></div>
-      <div class="info" style="flex:1"><div class="nm">Mi estado</div><div class="sub">${mine ? mine.items.length + ' estado(s) activo(s)' : 'Toca para crear un estado'}</div></div>
-      <button class="btn small" id="btn-my-status">＋</button>
+      <div class="info" style="flex:1"><div class="nm">Mi estado</div><div class="sub">${mine ? mine.items.length + ' estado(s) activo(s)' : 'Sin estados activos'}</div></div>
     </div>`;
   const others = STATUSES.filter(g => g.profile.id !== ME.id);
   html += others.map((g, i) => `<div class="status-card" data-gi="${i + (mine ? 1 : 0)}" data-uid="${g.profile.id}">
@@ -280,11 +279,10 @@ function renderStatuses() {
       <div class="sub">${g.items.length} estado(s) · ${esc(fmtTime(g.items[g.items.length - 1].created_at))}</div></div>
     </div>`).join('');
   list.innerHTML = html;
-  $('#status-empty').classList.toggle('hidden', others.length > 0);
-  $('#btn-my-status').onclick = () => { if (mine) openStatusViewer(STATUSES, 0, 0); else openNewStatus(); };
+  $('#status-empty').classList.toggle('hidden', others.length > 0 || !!mine);
   $('#my-status-card').onclick = e => {
-    if (e.target.id === 'btn-my-status') return;
-    if (mine) openStatusViewer(STATUSES, 0, 0); else openNewStatus();
+    if (mine) openStatusViewer(STATUSES, 0, 0);
+    else toast('Usa el botón + de abajo para crear un estado');
   };
   $$('.status-card[data-uid]', list).forEach(el => el.onclick = () => {
     const gi = STATUSES.findIndex(g => g.profile.id === el.dataset.uid);
@@ -292,7 +290,10 @@ function renderStatuses() {
   });
 }
 
-$('#btn-new-status').onclick = () => openNewStatus();
+const fabStatus = $('#fab-new-status');
+if (fabStatus) fabStatus.onclick = () => openNewStatus();
+const btnNewStatus = $('#btn-new-status');
+if (btnNewStatus) btnNewStatus.onclick = () => openNewStatus();
 
 function openNewStatus() {
   openModal(`
@@ -333,7 +334,7 @@ function openNewStatus() {
     closeModal();
     try {
       const dur = await videoDuration(f);
-      if (isFinite(dur) && dur > MAX_VIDEO_SEC + 0.5) { toast('El video máximo es de 30 s'); return; }
+      if (isFinite(dur) && dur > MAX_STATUS_VIDEO_SEC + 0.5) { toast('El video máximo es de 1 min 30 s'); return; }
       const filter = await pickFilter('Estado en video · elige filtro');
       if (filter === null) return;
       toast('Publicando...');
@@ -369,6 +370,17 @@ function showStatusItem() {
   setAvatar($('#stv-avatar'), g.profile);
   $('#stv-name').textContent = g.profile.display_name || g.profile.username;
   $('#stv-time').textContent = fmtTime(it.created_at) + ' · ' + it.kind;
+  const delBtn = $('#stv-delete');
+  if (delBtn) {
+    const isMine = (g.profile.id === ME.id);
+    delBtn.style.display = isMine ? 'inline-flex' : 'none';
+    delBtn.onclick = isMine ? async () => {
+      try { await dbDelete('statuses', it.id); } catch (e) { return toast(errMsg(e)); }
+      toast('Estado eliminado');
+      closeStatusViewer();
+      loadStatuses();
+    } : null;
+  }
   // barras de progreso
   $('#stv-bars').innerHTML = g.items.map((_, i) => `<i><b style="width:${i < STV.ii ? 100 : 0}%"></b></i>`).join('');
   const bar = $$('#stv-bars b')[STV.ii];
@@ -383,7 +395,7 @@ function showStatusItem() {
     body.innerHTML = `<video src="${esc(it.media_url)}" autoplay playsinline controls style="filter:${filt}"></video>`;
     const v = body.querySelector('video');
     dur = 12000;
-    v.onloadedmetadata = () => { dur = Math.min(MAX_VIDEO_SEC + 1, (isFinite(v.duration) ? v.duration : 12)) * 1000; STV.dur = dur; restartBar(bar, dur); STV.timer = setTimeout(nextStatusItem, dur); };
+    v.onloadedmetadata = () => { dur = Math.min(MAX_STATUS_VIDEO_SEC + 1, (isFinite(v.duration) ? v.duration : 12)) * 1000; STV.dur = dur; restartBar(bar, dur); STV.timer = setTimeout(nextStatusItem, dur); };
     v.onended = () => nextStatusItem();
   }
   if (it.kind !== 'video') { STV.dur = dur; }
