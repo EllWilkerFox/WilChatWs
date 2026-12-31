@@ -199,6 +199,7 @@ function cleanupRealtime() {
 function debounce(fn, ms) { let t = null; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 async function listenRealtime() {
   cleanupRealtime();
+  if (!A || !A.client || !window.Appwrite || !window.Appwrite.Realtime) return;
   rtSvc = new Appwrite.Realtime(A.client);
   const db = DB_ID();
   const sub = async (col, cb) => {
