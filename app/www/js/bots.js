@@ -46,9 +46,9 @@ async function chatWithBot(bot) {
 }
 
 function botApiText(bot) {
-  const endpoint = A.cfg.endpoint;
+  const endpoint = 'sin backend';
   const fn = BOT_FN_ID();
-  const project = A.cfg.projectId;
+  const project = '';
   const body = JSON.stringify({ token: bot.token, to_username: 'usuario_destino', body: 'Hola, soy un bot', kind: 'text' });
   return `POST ${endpoint}/functions/${fn}/executions
 X-Appwrite-Project: ${project}
@@ -109,7 +109,7 @@ $('#btn-new-bot').onclick = () => {
     try {
       const used = await dbList('profiles', [Q.equal('username', [username]), Q.limit(1)]);
       if (used.length) { btn.disabled = false; return toast('Ese usuario ya existe'); }
-      pid = Appwrite.ID.unique();
+      pid = genId('p');
       await dbCreate('profiles', { ref: pid, user_id: AUTH_UID, username, display_name: name, bio: description, is_bot: true }, ownerPerms(AUTH_UID), pid);
       const token = randomToken();
       await dbCreate('bots', { owner_id: ME.id, profile_id: pid, username, name, description, webhook_url: webhook, token }, ownerPerms(AUTH_UID));
@@ -118,7 +118,7 @@ $('#btn-new-bot').onclick = () => {
       btn.disabled = false;
       return toast(isConflict(e) ? 'Ese usuario ya existe' : errMsg(e));
     }
-    closeModal();
+    closeModal;
     toast('Bot @' + username + ' creado');
     await loadBots();
     const bot = BOTS.find(b => b.username === username);

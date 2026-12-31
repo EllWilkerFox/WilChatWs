@@ -14,6 +14,7 @@ function openChat(profile) {
   chatMessages = [];
   $('#messages').innerHTML = '';
   showScreen('scr-chat');
+  const fab = document.getElementById('fab-new-status'); if (fab) fab.classList.add('hidden');
   loadMessages();
   $('#msg-input').focus();
 }
@@ -23,6 +24,7 @@ function closeChat() {
   $('#viewer').classList.add('hidden');
   CURRENT_CHAT = null;
   showScreen('scr-main');
+  if (typeof updateStatusFab === 'function') updateStatusFab();
 }
 $('#btn-chat-back').onclick = closeChat;
 

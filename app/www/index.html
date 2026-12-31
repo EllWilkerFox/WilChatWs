@@ -17,6 +17,7 @@
       <h1 class="brand">Wil Chat <span>Ws</span></h1>
       <p class="auth-sub" id="auth-sub">Entra con tu correo y contraseña.</p>
       <div id="auth-box"></div>
+
     </div>
   </section>
 
@@ -25,9 +26,7 @@
     <header class="topbar">
       <button class="avatar-btn" id="btn-profile" title="Perfil"></button>
       <div class="top-title">Wil Chat <span>Ws</span></div>
-      <button class="icon-btn" id="btn-new-status" title="Nuevo estado">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
-      </button>
+
     </header>
 
     <main id="main-body">
@@ -60,6 +59,7 @@
           <p>Nadie tiene estados activos.</p>
           <p class="dim">Los estados duran 24 horas.</p>
         </div>
+        <button class="fab" id="fab-new-status" title="Nuevo estado">＋</button>
       </div>
 
       <!-- Ajustes -->
@@ -173,6 +173,7 @@
     <div class="stv-head">
       <span class="avatar-sm" id="stv-avatar"></span>
       <div class="stv-who"><b id="stv-name"></b><small id="stv-time"></small></div>
+      <button class="close-x static" id="stv-delete" title="Eliminar" style="display:none">🗑</button>
       <button class="close-x static" id="stv-close">✕</button>
     </div>
     <div id="stv-body" class="stv-body"></div>

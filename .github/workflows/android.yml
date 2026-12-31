@@ -24,10 +24,6 @@ jobs:
           unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
           mv /tmp/cmdtools/cmdline-tools .tools/sdk/cmdline-tools/latest
           yes | .tools/sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root="$PWD/.tools/sdk" "platforms;android-34" "build-tools;34.0.0" > /dev/null
-      - name: Descargar SDK de Appwrite
-        run: |
-          mkdir -p app/www/js/vendor
-          curl -fsSL -o app/www/js/vendor/appwrite.js https://cdn.jsdelivr.net/npm/appwrite@30.1.0/dist/iife/sdk.js
       - name: Compilar APK
         run: |
           mkdir -p .tools
