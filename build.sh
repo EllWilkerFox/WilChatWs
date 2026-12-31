@@ -11,10 +11,10 @@ PLATFORM="$SDK/platforms/android-34/android.jar"
 A="$ROOT/app/android"
 OUT="$ROOT/build"
 KS="$ROOT/wilchat.keystore"
-mkdir -p "$ROOT/dist" "$A/assets"
+mkdir -p "$ROOT/dist"
 
 echo "==> Copiando archivos web a assets"
-rm -rf "$A/assets/www" "$ROOT/app/www/dl"
+rm -rf "$A/assets/www" app/www/dl
 cp -r "$ROOT/app/www" "$A/assets/www"
 
 echo "==> Compilando recursos"
