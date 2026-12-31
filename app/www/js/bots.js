@@ -118,7 +118,7 @@ $('#btn-new-bot').onclick = () => {
       btn.disabled = false;
       return toast(isConflict(e) ? 'Ese usuario ya existe' : errMsg(e));
     }
-    closeModal;
+    closeModal();
     toast('Bot @' + username + ' creado');
     await loadBots();
     const bot = BOTS.find(b => b.username === username);
