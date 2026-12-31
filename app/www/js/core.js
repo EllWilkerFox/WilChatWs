@@ -125,11 +125,15 @@ function norm(row) {
   return o;
 }
 async function dbList(col, queries) {
+  if (!dbs) return [];
   const res = await dbs.listDocuments({ databaseId: DB_ID(), collectionId: col, queries: queries || [] });
   return (res.documents || []).map(norm);
 }
-async function dbGet(col, id) { return norm(await dbs.getDocument({ databaseId: DB_ID(), collectionId: col, documentId: id })); }
+async function dbGet(col, id) { if (!dbs) return null; return norm(await dbs.getDocument({ databaseId: DB_ID(), collectionId: col, documentId: id })); }
 async function dbCreate(col, data, permissions, docId) {
+  if (!dbs) {
+    const row = Object.assign({}, data || {}); row.id = docId || ('local_' + Math.random().toString(36).slice(2)); row.$id = row.id; row.$createdAt = new Date().toISOString(); return norm(row);
+  }
   const row = await dbs.createDocument({
     databaseId: DB_ID(), collectionId: col, documentId: docId || Appwrite.ID.unique(),
     data, permissions: permissions || null
@@ -137,9 +141,10 @@ async function dbCreate(col, data, permissions, docId) {
   return norm(row);
 }
 async function dbUpdate(col, id, data) {
+  if (!dbs) { const row = Object.assign({}, data || {}); row.id = id; row.$id = id; return norm(row); }
   return norm(await dbs.updateDocument({ databaseId: DB_ID(), collectionId: col, documentId: id, data }));
 }
-async function dbDelete(col, id) { return dbs.deleteDocument({ databaseId: DB_ID(), collectionId: col, documentId: id }); }
+async function dbDelete(col, id) { if (!dbs) return null; return dbs.deleteDocument({ databaseId: DB_ID(), collectionId: col, documentId: id }); }
 async function profilesByIds(ids) {
   const uniq = Array.from(new Set((ids || []).filter(Boolean)));
   if (!uniq.length) return [];
@@ -172,94 +177,75 @@ function messagePerms(peerProfile) {
   return pairPerms(AUTH_UID, other);
 }
 
-/* ============ AUTH ============ */
+/* ============ AUTH (local: correo + contraseña) ============ */
 let authEmail = '';
-let authTokenId = '';
-function saveOtp(email, tokenId) {
-  authEmail = email; authTokenId = tokenId;
-  try { localStorage.setItem('wilchat_otp', JSON.stringify({ email, tokenId })); } catch (e) {}
-}
-function loadOtp() {
-  try {
-    const o = JSON.parse(localStorage.getItem('wilchat_otp') || 'null');
-    if (o && o.tokenId) { authEmail = o.email || ''; authTokenId = o.tokenId; return true; }
-  } catch (e) {}
-  return false;
-}
-function clearOtp() {
-  authTokenId = '';
-  try { localStorage.removeItem('wilchat_otp'); } catch (e) {}
-}
+const USERS_KEY = 'wilchat_users';
+const SESSION_KEY = 'wilchat_session';
+function getUsers() { try { return JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); } catch (e) { return []; } }
+function saveUsers(list) { try { localStorage.setItem(USERS_KEY, JSON.stringify(list || [])); } catch (e) {} }
+function findUser(email) { return (getUsers() || []).find(u => u.email === String(email || '').toLowerCase()) || null; }
+function loadSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; } }
+function setSession(email) { try { localStorage.setItem(SESSION_KEY, JSON.stringify({ email: String(email || '').toLowerCase() })); } catch (e) {} }
+function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+
 function renderAuth(step, msg = '', isErr = false) {
   const box = $('#auth-box');
   const sub = $('#auth-sub');
   const msgHTML = `<div class="auth-msg ${isErr ? 'err' : ''}" id="auth-msg">${esc(msg)}</div>`;
-  if (step === 'email') {
-    sub.textContent = 'Entra con tu correo. Te enviamos un código de verificación.';
+  if (step === 'login') {
+    sub.textContent = 'Entra con tu correo y contraseña.';
     box.innerHTML = `
       <div class="field"><label>Correo electrónico</label>
         <input class="input" id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.com" value="${esc(authEmail)}"></div>
-      <button class="btn block" id="auth-send">Enviar código</button>
+      <div class="field"><label>Contraseña</label>
+        <input class="input" id="auth-pass" type="password" autocomplete="current-password" placeholder="••••••"></div>
+      <button class="btn block" id="auth-login">Iniciar sesión</button>
+      <button class="btn block ghost" id="auth-register">Crear cuenta</button>
       ${msgHTML}`;
-    $('#auth-send').onclick = () => sendCode(false);
-    $('#auth-email').onkeydown = e => { if (e.key === 'Enter') sendCode(false); };
-  } else if (step === 'code') {
-    sub.textContent = `Escribimos un código a ${authEmail}.` + ' Revisa tu correo (y la carpeta de spam).';
-    box.innerHTML = `
-      <div class="field"><label>Código de verificación</label>
-        <input class="input code-input" id="auth-code" type="text" inputmode="numeric" maxlength="12" autocomplete="one-time-code" placeholder="••••••"></div>
-      <button class="btn block" id="auth-verify">Verificar</button>
-      <div class="row" style="justify-content:space-between">
-        <button class="link" id="auth-back">Cambiar correo</button>
-        <button class="link" id="auth-resend">Reenviar código</button>
-      </div>
-      ${msgHTML}`;
-    $('#auth-verify').onclick = verifyCode;
-    $('#auth-code').onkeydown = e => { if (e.key === 'Enter') verifyCode(); };
-    $('#auth-code').focus();
-    $('#auth-back').onclick = () => { clearOtp(); renderAuth('email'); };
-    $('#auth-resend').onclick = () => sendCode(true);
+    $('#auth-login').onclick = () => doAuth('login');
+    $('#auth-register').onclick = () => doAuth('register');
+    const em = $('#auth-email'); if (em) em.onkeydown = e => { if (e.key === 'Enter') $('#auth-pass').focus(); };
+    const ps = $('#auth-pass'); if (ps) ps.onkeydown = e => { if (e.key === 'Enter') doAuth('login'); };
   } else if (step === 'profile') {
-    sub.textContent = 'Cuenta verificada. Elige tu usuario y nombre.';
+    sub.textContent = 'Cuenta creada. Elige tu usuario y nombre.';
     box.innerHTML = `
       <div class="field"><label>Usuario (único, 3-20: letras, números, . o _)</label>
         <input class="input" id="auth-username" autocapitalize="none" autocomplete="off" placeholder="wil123"></div>
       <div class="field"><label>Nombre visible</label>
         <input class="input" id="auth-name" placeholder="Wil"></div>
-      <button class="btn block" id="auth-create">Crear cuenta</button>
+      <button class="btn block" id="auth-create">Continuar</button>
       ${msgHTML}`;
     $('#auth-create').onclick = createProfile;
   }
 }
 
-async function sendCode(resend = false) {
-  if (!A) return renderAuth('email', 'No se pudo conectar. Intenta de nuevo más tarde.', true);
-  const inp = $('#auth-email');
-  const email = ((inp ? inp.value : authEmail) || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return renderAuth(resend ? 'code' : 'email', 'Escribe un correo válido.', true);
+async function doAuth(mode) {
+  const email = (($('#auth-email').value || authEmail) || '').trim().toLowerCase();
+  const pass = ($('#auth-pass').value || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return renderAuth('login', 'Escribe un correo válido.', true);
+  if (pass.length < 4) return renderAuth('login', 'La contraseña debe tener al menos 4 caracteres.', true);
   authEmail = email;
-  const btn = resend ? $('#auth-resend') : $('#auth-send');
+  const btn = mode === 'register' ? $('#auth-register') : $('#auth-login');
   if (btn) btn.disabled = true;
   try {
-    const token = await account.createEmailToken({ userId: Appwrite.ID.unique(), email });
-    saveOtp(email, token.$id || token.userId);
-    renderAuth('code', resend ? 'Código reenviado.' : 'Código enviado. Revisa tu correo (y la carpeta de spam).');
-  } catch (e) {
-    renderAuth(resend ? 'code' : 'email', 'No se pudo enviar: ' + errMsg(e), true);
-  }
-}
-
-async function verifyCode() {
-  if (!authTokenId) return renderAuth('email', 'Pide un código nuevo.', true);
-  const code = ($('#auth-code').value || '').replace(/\s+/g, '');
-  if (code.length < 4) return renderAuth('code', 'Escribe el código que llegó a tu correo.', true);
-  const btn = $('#auth-verify'); btn.disabled = true; btn.textContent = 'Verificando...';
-  try {
-    await account.createSession({ tokenId: authTokenId, secret: code });
-    clearOtp();
-    await loadProfileOrCreate();
-  } catch (e) {
-    renderAuth('code', 'Código incorrecto o vencido. ' + errMsg(e), true);
+    if (mode === 'register') {
+      if (findUser(email)) { if (btn) btn.disabled = false; return renderAuth('login', 'Ya existe una cuenta con ese correo.', true); }
+      const id = 'u_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const u = { id, email, password: pass, username: '', display_name: '', bio: '', avatar_url: '', created_at: new Date().toISOString(), is_bot: false };
+      const list = getUsers(); list.push(u); saveUsers(list);
+      setSession(email);
+      AUTH_UID = id; ME = u;
+      showScreen('scr-auth'); renderAuth('profile');
+    } else {
+      const u = findUser(email);
+      if (!u || u.password !== pass) { if (btn) btn.disabled = false; return renderAuth('login', 'Correo o contraseña incorrectos.', true); }
+      setSession(email);
+      AUTH_UID = u.id; ME = u;
+      if (u.username) { await enterApp(); }
+      else { showScreen('scr-auth'); renderAuth('profile'); }
+    }
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -269,32 +255,29 @@ async function createProfile() {
   if (!/^[a-z0-9_.]{3,20}$/.test(username)) return renderAuth('profile', 'Usuario inválido: 3 a 20 letras minúsculas, números, punto o guion bajo.', true);
   const btn = $('#auth-create'); btn.disabled = true;
   try {
-    const used = await dbList('profiles', [Q.equal('username', [username]), Q.limit(1)]);
-    if (used.length) { btn.disabled = false; return renderAuth('profile', 'Ese usuario ya está ocupado. Prueba otro.', true); }
-    const pid = Appwrite.ID.unique();
-    const doc = await dbCreate('profiles', {
-      ref: pid, user_id: AUTH_UID, username, display_name, bio: '', is_bot: false
-    }, ownerPerms(AUTH_UID), pid);
-    ME = doc;
+    const users = getUsers();
+    if (users.some(u => u.username === username && u.id !== (ME ? ME.id : ''))) { btn.disabled = false; return renderAuth('profile', 'Ese usuario ya está ocupado. Prueba otro.', true); }
+    const idx = users.findIndex(u => u.id === ME.id);
+    if (idx >= 0) { users[idx].username = username; users[idx].display_name = display_name; users[idx].bio = users[idx].bio || ''; saveUsers(users); ME = users[idx]; }
+    else { ME.username = username; ME.display_name = display_name; }
     await enterApp();
   } catch (e) {
     btn.disabled = false;
-    return renderAuth('profile', isConflict(e) ? 'Ese usuario ya está ocupado. Prueba otro.' : 'Error: ' + errMsg(e), true);
+    return renderAuth('profile', 'Error: ' + errMsg(e), true);
   }
 }
 
 async function loadProfileOrCreate() {
-  let user = null;
-  try { user = await account.get(); } catch (e) { user = null; }
-  if (!user) { showScreen('scr-auth'); renderAuth('email'); return; }
-  AUTH_UID = user.$id;
-  authEmail = user.email || authEmail;
-  try {
-    const rows = await dbList('profiles', [Q.equal('user_id', [AUTH_UID]), Q.equal('is_bot', [false]), Q.limit(1)]);
-    if (rows.length) { ME = rows[0]; await enterApp(); return; }
-  } catch (e) { toast('Error: ' + errMsg(e)); }
-  ME = { id: '', user_id: AUTH_UID, email: user.email };
-  showScreen('scr-auth'); renderAuth('profile');
+  const sess = loadSession();
+  if (sess && sess.email) {
+    const u = findUser(sess.email);
+    if (u) {
+      AUTH_UID = u.id; authEmail = u.email; ME = u;
+      if (u.username) { await enterApp(); return; }
+      showScreen('scr-auth'); renderAuth('profile'); return;
+    }
+  }
+  showScreen('scr-auth'); renderAuth('login');
 }
 
 /* ============ ENTRAR A LA APP ============ */
@@ -325,11 +308,11 @@ $$('.nav-btn').forEach(b => b.onclick = () => {
 
 /* Cerrar sesion */
 $('#btn-logout').onclick = async () => {
-  try { await account.deleteSession({ sessionId: 'current' }); } catch (e) {}
+  clearSession();
   clearOtp();
   cleanupRealtime();
   AUTH_UID = null; ME = null; FRIENDS = []; REQUESTS = []; SENT = []; CURRENT_CHAT = null;
-  showScreen('scr-auth'); renderAuth('email');
+  showScreen('scr-auth'); renderAuth('login');
 };
 
 /* Back del telefono */
@@ -348,16 +331,7 @@ window.wilBack = function () {
 
 /* ============ ARRANQUE ============ */
 function startAuth() {
-  account.get()
-    .then(user => { AUTH_UID = user.$id; authEmail = user.email || authEmail; return loadProfileOrCreate(); })
-    .catch(() => {
-      const hasOtp = loadOtp();
-      showScreen('scr-auth');
-      renderAuth(hasOtp ? 'code' : 'email');
-    });
-}
-(function boot() {
   initClient();
-  if (!A) { showScreen('scr-auth'); renderAuth('email'); return; }
-  startAuth();
-})();
+  loadProfileOrCreate();
+}
+(function boot() { startAuth(); })();
