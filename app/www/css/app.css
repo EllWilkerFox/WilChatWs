@@ -187,3 +187,11 @@ pre.api{background:#0b141a;border-radius:10px;padding:10px;font-size:11px;overfl
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:99;background:#e9edef;color:#111;padding:10px 16px;border-radius:12px;font-size:13.5px;font-weight:600;max-width:86%;text-align:center;box-shadow:0 6px 24px #0008}
 .fab{position:absolute;right:18px;bottom:78px;z-index:30;width:56px;height:56px;border-radius:50%;border:0;background:var(--green-d);color:#fff;font-size:26px;font-weight:700;box-shadow:0 6px 18px #000a;display:flex;align-items:center;justify-content:center}
 .fab.hidden{display:none !important}
+.fab.fab-edit{bottom:146px;width:48px;height:48px;font-size:20px;background:var(--panel3);color:var(--green)}
+.ns-audio-bar{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:12px;padding:8px 10px}
+.ns-audio-bar #ns-audio-time{flex:1;font-variant-numeric:tabular-nums;font-weight:700}
+.stv-audio{display:flex;flex-direction:column;align-items:center;gap:12px;background:#1c2a33ee;border-radius:16px;padding:22px 18px;max-width:88%}
+.stv-audio-ic{font-size:44px}
+.stv-audio-info{font-size:15px;font-weight:600;color:#fff}
+.stv-audio audio{width:240px;max-width:78vw}
+#modal-body .ns-audio-bar.hidden{display:none !important}
