@@ -6,4 +6,5 @@ tools/node_modules/
 appwrite/function/dist/
 app/android/assets/www/
 app/www/dl/
+app/www/js/vendor/
 *.log
