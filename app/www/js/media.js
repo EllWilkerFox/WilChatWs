@@ -17,7 +17,7 @@ function filterCss(id) {
   const f = FILTERS.find(x => x.id === id); return f ? f.css : '';
 }
 
-/* ============ SUBIDA A APPWRITE STORAGE ============ */
+/* ============ SUBIDA LOCAL (sin Appwrite): data URL ============ */
 function extFor(mime, fallback = 'bin') {
   const map = {
     'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic',
@@ -28,16 +28,24 @@ function extFor(mime, fallback = 'bin') {
 }
 async function uploadMedia(blob, ext, mime) {
   const type = mime || blob.type || 'application/octet-stream';
-  const name = `archivo_${Date.now()}.${ext || 'bin'}`;
-  const file = (typeof File !== 'undefined') ? new File([blob], name, { type }) : blob;
-  const fileId = Appwrite.ID.unique();
+  // Subir como binario al almacenamiento del servidor (evita cargar videos grandes en memoria).
   try {
-    await storage.createFile({
-      bucketId: BUCKET_ID(), fileId, file,
-      permissions: [Appwrite.Permission.read(Appwrite.Role.any())]
+    const r = await fetch(API_BASE + '/api/media?ext=' + encodeURIComponent(ext || 'bin'), {
+      method: 'POST', headers: { 'Content-Type': type }, body: blob
     });
-  } catch (e) { throw new Error('No se pudo subir el archivo: ' + errMsg(e)); }
-  return storage.getFileView({ bucketId: BUCKET_ID(), fileId });
+    if (r.ok) {
+      const j = await r.json();
+      if (j && j.url) return j.url;
+    }
+  } catch (e) {}
+  // Sin servidor: solo archivos pequenos como data URL local.
+  if (blob.size > 1.5 * 1024 * 1024) throw new Error('No se pudo subir el archivo. Revisa tu conexion.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    try { reader.readAsDataURL(blob); } catch (e) { reject(e); }
+  });
 }
 function fileExtName(name, fallback = 'bin') {
   const m = /\.([a-z0-9]+)$/i.exec(name || ''); return m ? m[1].toLowerCase() : fallback;
@@ -144,6 +152,7 @@ function closeEditor(cancel, blob) {
 
 /* ============ GRABADOR DE VIDEO (max 30 s con audio) ============ */
 const MAX_VIDEO_SEC = 30;
+const MAX_STATUS_VIDEO_SEC = 90;
 let REC = null;
 function openRecorder() {
   return new Promise(async (resolve, reject) => {
