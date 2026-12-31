@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b141a">
+<title>Wil Chat Ws</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== INICIAR SESION ===== -->
+  <section id="scr-auth" class="screen active">
+    <div class="auth-wrap">
+      <div class="auth-logo"><img src="icon.png" alt="Wil Chat Ws"></div>
+      <h1 class="brand">Wil Chat <span>Ws</span></h1>
+      <p class="auth-sub" id="auth-sub">Entra con tu correo. Te enviamos un código de verificación.</p>
+      <div id="auth-box"></div>
+    </div>
+  </section>
+
+  <!-- ===== PRINCIPAL ===== -->
+  <section id="scr-main" class="screen">
+    <header class="topbar">
+      <button class="avatar-btn" id="btn-profile" title="Perfil"></button>
+      <div class="top-title">Wil Chat <span>Ws</span></div>
+      <button class="icon-btn" id="btn-new-status" title="Nuevo estado">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </header>
+
+    <main id="main-body">
+      <!-- Chats / Amigos -->
+      <div class="view active" id="view-chats">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="search-input" type="search" placeholder="Buscar por usuario" autocomplete="off" autocapitalize="none">
+        </div>
+        <div id="search-results" class="list hidden"></div>
+
+        <div id="requests-box" class="hidden">
+          <div class="sect-title">Solicitudes de amistad</div>
+          <div id="requests-list" class="list"></div>
+        </div>
+
+        <div class="sect-title">Chats</div>
+        <div id="friends-list" class="list"></div>
+        <div id="friends-empty" class="empty hidden">
+          <p>No tienes amigos todavía.</p>
+          <p class="dim">Busca a alguien por su usuario arriba y envíale una solicitud.</p>
+        </div>
+      </div>
+
+      <!-- Estados -->
+      <div class="view" id="view-status">
+        <div class="sect-title">Estados</div>
+        <div id="status-list" class="list"></div>
+        <div id="status-empty" class="empty hidden">
+          <p>Nadie tiene estados activos.</p>
+          <p class="dim">Los estados duran 24 horas.</p>
+        </div>
+      </div>
+
+      <!-- Ajustes -->
+      <div class="view" id="view-settings">
+        <div class="sect-title">Mi perfil</div>
+        <div class="card profile-card">
+          <button class="avatar-xl" id="btn-avatar"></button>
+          <div class="profile-info">
+            <div class="pf-name" id="pf-name"></div>
+            <div class="pf-user" id="pf-user"></div>
+          </div>
+          <button class="btn small" id="btn-edit-profile">Editar</button>
+        </div>
+
+        <div class="sect-title">Fondo del chat</div>
+        <div class="card col">
+          <div class="row">
+            <button class="btn" id="btn-wallpaper">Elegir de la galería</button>
+            <button class="btn ghost" id="btn-wallpaper-clear">Quitar</button>
+          </div>
+          <div class="dim small" id="wallpaper-info">Fondo animado: elige una foto, GIF o video de tu galería. Se aplica a tus chats en todos tus dispositivos.</div>
+          <input type="file" id="wallpaper-input" accept="image/*,video/*" class="hidden-input">
+        </div>
+
+        <div class="sect-title">Bots</div>
+        <div class="card col">
+          <div class="dim small">Crea bots con usuario propio, webhook y token. Los usuarios les escriben como a cualquier contacto y el bot responde por la API.</div>
+          <div id="bots-list" class="list"></div>
+          <button class="btn" id="btn-new-bot">Crear bot</button>
+        </div>
+
+        <div class="sect-title">Cuenta</div>
+        <div class="card col">
+          <div class="dim small" id="acct-email"></div>
+          <button class="btn danger" id="btn-logout">Cerrar sesión</button>
+        </div>
+      </div>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-view="chats">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span>Chats</span><i class="badge hidden" id="badge-req"></i>
+      </button>
+      <button class="nav-btn" data-view="status">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        <span>Estados</span>
+      </button>
+      <button class="nav-btn" data-view="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ===== CHAT ===== -->
+  <section id="scr-chat" class="screen">
+    <div id="chat-wallpaper" class="chat-wallpaper"></div>
+    <header class="chat-header">
+      <button class="icon-btn" id="btn-chat-back" title="Volver">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="avatar-sm" id="chat-avatar"></button>
+      <div class="chat-who">
+        <div id="chat-name"></div>
+        <div id="chat-user" class="dim small"></div>
+      </div>
+      <button class="icon-btn" id="btn-chat-menu" title="Más">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/></svg>
+      </button>
+    </header>
+    <div id="messages" class="messages"></div>
+    <div class="composer">
+      <button class="icon-btn" id="btn-attach" title="Adjuntar">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <textarea id="msg-input" rows="1" placeholder="Escribe un mensaje"></textarea>
+      <button class="icon-btn" id="btn-mic" title="Audio">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn send" id="btn-send" title="Enviar">
+        <svg viewBox="0 0 24 24"><path d="M3 20l18-8L3 4l4 8z" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div id="attach-menu" class="attach-menu hidden">
+      <button data-att="photo">📷 Foto</button>
+      <button data-att="camera">🎥 Grabar video (máx. 30 s)</button>
+      <button data-att="video">🎞️ Video de la galería</button>
+      <button data-att="sticker">😀 Stickers</button>
+      <button data-att="live">📸 Foto animada (Live Photo / MOV)</button>
+    </div>
+    <input type="file" id="file-photo" accept="image/*" class="hidden-input">
+    <input type="file" id="file-video" accept="video/*" class="hidden-input">
+    <input type="file" id="file-live" accept="video/quicktime,video/*,.mov,.livp" class="hidden-input">
+  </section>
+
+  <!-- ===== MODAL GENERICO ===== -->
+  <div id="modal" class="overlay hidden">
+    <div class="sheet" id="modal-body"></div>
+  </div>
+
+  <!-- ===== VISOR DE MEDIA ===== -->
+  <div id="viewer" class="overlay dark hidden">
+    <button class="close-x" id="viewer-close">✕</button>
+    <div id="viewer-body" class="viewer-body"></div>
+  </div>
+
+  <!-- ===== VISOR DE ESTADOS ===== -->
+  <div id="status-viewer" class="overlay dark hidden">
+    <div class="stv-bars" id="stv-bars"></div>
+    <div class="stv-head">
+      <span class="avatar-sm" id="stv-avatar"></span>
+      <div class="stv-who"><b id="stv-name"></b><small id="stv-time"></small></div>
+      <button class="close-x static" id="stv-close">✕</button>
+    </div>
+    <div id="stv-body" class="stv-body"></div>
+    <button class="stv-zone left" id="stv-prev"></button>
+    <button class="stv-zone right" id="stv-next"></button>
+    <div class="stv-reply">
+      <input id="stv-reply-input" placeholder="Responder estado">
+      <button class="btn small" id="stv-reply-send">Enviar</button>
+    </div>
+  </div>
+
+  <!-- ===== EDITOR DE FOTOS ===== -->
+  <div id="editor" class="overlay dark hidden">
+    <header class="ed-head">
+      <button class="btn ghost small" id="ed-cancel">Cancelar</button>
+      <span>Editar foto</span>
+      <button class="btn small" id="ed-done">Listo</button>
+    </header>
+    <div class="ed-stage"><canvas id="ed-canvas"></canvas></div>
+    <div class="ed-filters" id="ed-filters"></div>
+    <div class="ed-tools">
+      <div class="ed-colors" id="ed-colors"></div>
+      <input type="range" id="ed-size" min="2" max="36" value="8">
+      <button class="btn ghost small" id="ed-undo">Deshacer</button>
+      <button class="btn ghost small" id="ed-clear">Limpiar</button>
+    </div>
+  </div>
+
+  <!-- ===== GRABADOR DE VIDEO (30 s) ===== -->
+  <div id="recorder" class="overlay dark hidden">
+    <header class="ed-head">
+      <button class="btn ghost small" id="rec-cancel">Cancelar</button>
+      <span>Grabar video</span>
+      <span class="rec-time" id="rec-time">0:00 / 0:30</span>
+    </header>
+    <div class="rec-stage">
+      <video id="rec-preview" autoplay playsinline muted></video>
+      <canvas id="rec-overlay"></canvas>
+    </div>
+    <div class="rec-controls">
+      <button class="rec-btn" id="rec-start">● Grabar</button>
+      <button class="rec-btn stop hidden" id="rec-stop">■ Detener</button>
+      <button class="btn small hidden" id="rec-use">Usar video</button>
+    </div>
+  </div>
+
+  <!-- ===== GRABADOR DE AUDIO ===== -->
+  <div id="audiobar" class="audiobar hidden">
+    <span class="rec-dot"></span>
+    <span id="audio-time">0:00</span>
+    <button class="btn ghost small" id="audio-cancel">Cancelar</button>
+    <button class="btn small" id="audio-send">Enviar</button>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script src="js/vendor/appwrite.js"></script>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/media.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/social.js"></script>
+<script src="js/bots.js"></script>
+</body>
+</html>
