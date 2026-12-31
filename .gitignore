@@ -1,0 +1,9 @@
+.tools/
+build/
+shots/
+wilchat.keystore
+tools/node_modules/
+appwrite/function/dist/
+app/android/assets/www/
+app/www/dl/
+*.log
