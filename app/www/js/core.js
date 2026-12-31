@@ -50,7 +50,7 @@ function openModal(html) {
   $('#modal-body').innerHTML = html;
   $('#modal').classList.remove('hidden');
 }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal-body').innerHTML = ''; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal-body').innerHTML = ''; if (typeof window.onModalClosed === 'function') { try { window.onModalClosed(); } catch (e) {} } }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 // Estado global
@@ -139,7 +139,7 @@ const BOT_FN_ID = () => (A && A.cfg) ? A.cfg.functionId : 'bots';
 
 /* ============ AYUDA DE BASE DE DATOS ============ */
 // Version de la app instalada; se compara con /version.json del servidor.
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 
 // Base de la API compartida. En la web es relativo; en el APK (file://) apunta al sitio publicado.
 const API_BASE = (function () {
@@ -489,11 +489,9 @@ function renderProfileUI() {
 
 /* Navegacion principal */
 function updateStatusFab() {
-  const fab = $('#fab-new-status');
-  if (!fab) return;
   const mainActive = $('#scr-main').classList.contains('active');
   const statusActive = $('#view-status').classList.contains('active');
-  fab.classList.toggle('hidden', !(mainActive && statusActive));
+  $$('#fab-new-status, #fab-text-status').forEach(el => el.classList.toggle('hidden', !(mainActive && statusActive)));
 }
 $$('.nav-btn').forEach(b => b.onclick = () => {
   $$('.nav-btn').forEach(x => x.classList.toggle('active', x === b));
