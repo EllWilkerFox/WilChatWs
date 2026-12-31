@@ -291,35 +291,16 @@ function renderStatuses() {
 }
 
 const fabStatus = $('#fab-new-status');
-if (fabStatus) fabStatus.onclick = () => openNewStatus();
+const fabTextStatus = $('#fab-text-status');
+if (fabStatus) fabStatus.onclick = () => { const inp = $('#status-media-input'); if (inp) inp.click(); };
+if (fabTextStatus) fabTextStatus.onclick = () => openNewStatus();
 const btnNewStatus = $('#btn-new-status');
 if (btnNewStatus) btnNewStatus.onclick = () => openNewStatus();
 
-function openNewStatus() {
-  openModal(`
-    <h3>Nuevo estado</h3>
-    <textarea class="input" id="ns-text" rows="3" placeholder="Escribe un estado..."></textarea>
-    <button class="btn block" id="ns-text-send">Publicar estado de texto</button>
-    <div class="row">
-      <button class="btn ghost small" id="ns-photo" style="flex:1">📷 Foto</button>
-      <button class="btn ghost small" id="ns-video" style="flex:1">🎥 Video</button>
-    </div>
-    <div class="dim small">Tu estado se ve por 24 horas y lo ven tus amigos.</div>
-    <input type="file" id="ns-photo-file" accept="image/*" class="hidden-input">
-    <input type="file" id="ns-video-file" accept="video/*" class="hidden-input">
-  `);
-  $('#ns-text-send').onclick = async () => {
-    const text = $('#ns-text').value.trim();
-    if (!text) return toast('Escribe algo');
-    try { await dbCreate('statuses', { user_id: ME.id, kind: 'text', body: text, meta: '{}', expires_at: statusExpiry() }, ownerPerms(AUTH_UID)); }
-    catch (e) { return toast(errMsg(e)); }
-    closeModal(); toast('Estado publicado'); loadStatuses();
-  };
-  $('#ns-photo').onclick = () => $('#ns-photo-file').click();
-  $('#ns-video').onclick = () => $('#ns-video-file').click();
-  $('#ns-photo-file').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    closeModal();
+async function publishStatusMedia(f) {
+  if (!f) return;
+  const mime = f.type || '';
+  if (mime.startsWith('image/')) {
     try {
       const blob = await openEditor(f, 1600);
       if (!blob) return;
@@ -328,10 +309,9 @@ function openNewStatus() {
       await dbCreate('statuses', { user_id: ME.id, kind: 'image', media_url: url, meta: '{}', expires_at: statusExpiry() }, ownerPerms(AUTH_UID));
       toast('Estado publicado'); loadStatuses();
     } catch (err) { toast(err.message || 'No se pudo publicar'); }
-  };
-  $('#ns-video-file').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    closeModal();
+    return;
+  }
+  if (mime.startsWith('video/')) {
     try {
       const dur = await videoDuration(f);
       if (isFinite(dur) && dur > MAX_STATUS_VIDEO_SEC + 0.5) { toast('El video máximo es de 1 min 30 s'); return; }
@@ -342,7 +322,103 @@ function openNewStatus() {
       await dbCreate('statuses', { user_id: ME.id, kind: 'video', media_url: url, meta: JSON.stringify({ filter, duration: Math.round(dur || 0) }), expires_at: statusExpiry() }, ownerPerms(AUTH_UID));
       toast('Estado publicado'); loadStatuses();
     } catch (err) { toast(err.message || 'No se pudo publicar'); }
+    return;
+  }
+  toast('Elige una foto o un video');
+}
+const statusMediaInput = $('#status-media-input');
+if (statusMediaInput) statusMediaInput.onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) await publishStatusMedia(f);
+};
+
+let SAREC = null;
+function statusAudioSupported() { return !!(navigator.mediaDevices && window.MediaRecorder); }
+function stopStatusAudio(keep) {
+  return new Promise(resolve => {
+    if (!SAREC) return resolve(null);
+    const a = SAREC;
+    const cleanup = () => {
+      clearInterval(a.timer);
+      try { a.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      SAREC = null;
+      const bar = $('#ns-audio-bar'); if (bar) bar.classList.add('hidden');
+      const btn = $('#ns-audio'); if (btn) { btn.disabled = false; btn.textContent = '🎤 Grabar audio (máx. 50 s)'; }
+    };
+    if (!keep) { try { if (a.rec.state !== 'inactive') a.rec.stop(); } catch (e) {} cleanup(); return resolve(null); }
+    a.rec.onstop = () => {
+      const blob = new Blob(a.chunks, { type: a.mime });
+      const dur = Math.min(MAX_STATUS_AUDIO_SEC, (Date.now() - a.started) / 1000);
+      cleanup();
+      resolve({ blob, duration: dur, mime: a.mime });
+    };
+    try { a.rec.stop(); } catch (e) { cleanup(); resolve(null); }
+  });
+}
+async function finishStatusAudio() {
+  if (!SAREC) return;
+  const res = await stopStatusAudio(true);
+  closeModal();
+  if (!res || !res.blob || res.blob.size < 500) { toast('Audio muy corto'); return; }
+  try {
+    toast('Publicando...');
+    const url = await uploadMedia(res.blob, extFor(res.mime, 'webm'), res.mime || 'audio/webm');
+    await dbCreate('statuses', { user_id: ME.id, kind: 'audio', media_url: url, meta: JSON.stringify({ duration: Math.round(res.duration) }), expires_at: statusExpiry() }, ownerPerms(AUTH_UID));
+    toast('Estado publicado'); loadStatuses();
+  } catch (err) { toast(err.message || 'No se pudo publicar'); }
+}
+async function startStatusAudio() {
+  if (SAREC) return;
+  if (!statusAudioSupported()) { toast('Este dispositivo no permite grabar audio'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    SAREC = { stream, rec, chunks: [], started: Date.now(), timer: null, mime: mime || 'audio/webm' };
+    rec.ondataavailable = e => { if (e.data && e.data.size && SAREC) SAREC.chunks.push(e.data); };
+    rec.start(200);
+    const bar = $('#ns-audio-bar'); if (bar) bar.classList.remove('hidden');
+    const btn = $('#ns-audio'); if (btn) { btn.disabled = true; btn.textContent = 'Grabando...'; }
+    const tEl = $('#ns-audio-time'); if (tEl) tEl.textContent = '0:00 / 0:50';
+    SAREC.timer = setInterval(() => {
+      if (!SAREC) return;
+      const s = (Date.now() - SAREC.started) / 1000;
+      if (tEl) tEl.textContent = fmtDur(s) + ' / 0:50';
+      if (s >= MAX_STATUS_AUDIO_SEC) finishStatusAudio();
+    }, 200);
+  } catch (e) {
+    toast('No se pudo usar el micrófono. ' + (e.message || ''));
+  }
+}
+window.onModalClosed = () => { if (SAREC) stopStatusAudio(false); };
+
+function openNewStatus() {
+  if (SAREC) stopStatusAudio(false);
+  openModal(`
+    <h3>Nuevo estado</h3>
+    <textarea class="input" id="ns-text" rows="3" placeholder="Escribe un estado..."></textarea>
+    <button class="btn block" id="ns-text-send">Publicar estado de texto</button>
+    <div class="row">
+      <button class="btn ghost small" id="ns-audio" style="flex:1">🎤 Grabar audio (máx. 50 s)</button>
+    </div>
+    <div id="ns-audio-bar" class="ns-audio-bar hidden">
+      <span class="rec-dot"></span>
+      <span id="ns-audio-time">0:00 / 0:50</span>
+      <button class="btn small" id="ns-audio-stop">Enviar</button>
+      <button class="btn ghost small" id="ns-audio-cancel">Cancelar</button>
+    </div>
+    <div class="dim small">Tu estado se ve por 24 horas y lo ven tus amigos. El audio dura máximo 50 segundos.</div>
+  `);
+  $('#ns-text-send').onclick = async () => {
+    const text = $('#ns-text').value.trim();
+    if (!text) return toast('Escribe algo');
+    try { await dbCreate('statuses', { user_id: ME.id, kind: 'text', body: text, meta: '{}', expires_at: statusExpiry() }, ownerPerms(AUTH_UID)); }
+    catch (e) { return toast(errMsg(e)); }
+    closeModal(); toast('Estado publicado'); loadStatuses();
   };
+  $('#ns-audio').onclick = () => startStatusAudio();
+  $('#ns-audio-stop').onclick = () => finishStatusAudio();
+  $('#ns-audio-cancel').onclick = () => stopStatusAudio(false);
 }
 
 /* ============ VISOR DE ESTADOS ============ */
@@ -397,6 +473,12 @@ function showStatusItem() {
     dur = 12000;
     v.onloadedmetadata = () => { dur = Math.min(MAX_STATUS_VIDEO_SEC + 1, (isFinite(v.duration) ? v.duration : 12)) * 1000; STV.dur = dur; restartBar(bar, dur); STV.timer = setTimeout(nextStatusItem, dur); };
     v.onended = () => nextStatusItem();
+  } else if (it.kind === 'audio') {
+    const secs = Math.min(MAX_STATUS_AUDIO_SEC, Number((it.meta || {}).duration || 10) || 10);
+    dur = Math.max(3000, secs * 1000);
+    body.innerHTML = `<div class="stv-audio"><div class="stv-audio-ic">🎤</div><div class="stv-audio-info">Nota de voz · ${esc(fmtDur(secs))}</div><audio src="${esc(it.media_url)}" controls autoplay></audio></div>`;
+    const a = body.querySelector('audio');
+    if (a) a.onended = () => nextStatusItem();
   }
   if (it.kind !== 'video') { STV.dur = dur; }
   restartBar(bar, STV.dur || dur);
