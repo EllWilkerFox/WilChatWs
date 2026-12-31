@@ -1,0 +1,9 @@
+{
+  "name": "wilchat-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Script de configuracion del proyecto Appwrite de Wil Chat Ws",
+  "dependencies": {
+    "node-appwrite": "33.1.0"
+  }
+}
