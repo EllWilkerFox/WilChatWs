@@ -8,3 +8,15 @@ window.WILCHAT_CONFIG = {
   BUCKET_ID: "media",
   BOT_FUNCTION_ID: "bots"
 };
+
+// Boton circular + en la pestana Chats (se crea si el HTML no lo trae).
+(function () {
+  var view = document.getElementById('view-chats');
+  if (!view || document.getElementById('fab-new-chat')) return;
+  var b = document.createElement('button');
+  b.className = 'fab';
+  b.id = 'fab-new-chat';
+  b.title = 'Nuevo chat';
+  b.textContent = '\uFF0B';
+  view.appendChild(b);
+})();
