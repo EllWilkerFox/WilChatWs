@@ -153,6 +153,7 @@ function closeEditor(cancel, blob) {
 /* ============ GRABADOR DE VIDEO (max 30 s con audio) ============ */
 const MAX_VIDEO_SEC = 30;
 const MAX_STATUS_VIDEO_SEC = 90;
+const MAX_STATUS_AUDIO_SEC = 50;
 let REC = null;
 function openRecorder() {
   return new Promise(async (resolve, reject) => {
