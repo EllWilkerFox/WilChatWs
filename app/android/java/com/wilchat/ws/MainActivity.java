@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
             SharedPreferences sp = NotifHelper.prefs(MainActivity.this);
             sp.edit().putString("uid", uid).putString("uname", name == null ? "" : name).apply();
             scheduleAlarm(MainActivity.this);
+            NotifService.start(MainActivity.this);
             NotifHelper.poll(MainActivity.this);
         }
 
@@ -241,6 +242,7 @@ public class MainActivity extends Activity {
         public void stopSession() {
             SharedPreferences sp = NotifHelper.prefs(MainActivity.this);
             sp.edit().remove("uid").remove("active_chat").remove("notified_peers").apply();
+            NotifService.stop(MainActivity.this);
             NotifHelper.cancelAll(MainActivity.this);
         }
 
@@ -355,6 +357,8 @@ public class MainActivity extends Activity {
         if (web != null) web.onPause();
         super.onPause();
         NotifHelper.poll(this);
+        // En segundo plano, el servicio revisa cada pocos segundos.
+        NotifService.start(this);
     }
     @Override protected void onResume() {
         super.onResume();
