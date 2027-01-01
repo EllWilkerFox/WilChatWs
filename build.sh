@@ -22,7 +22,7 @@ if [ "${WILCHAT_SYNC:-1}" = "1" ]; then
     mkdir -p "$(dirname "$ROOT/app/www/$f")"
     curl -fsSL --retry 3 "$SYNC_BASE/$f" -o "$ROOT/app/www/$f" || { echo "Fallo al descargar $f"; exit 1; }
   done
-  if ! grep -q "APP_VERSION = '1.0.6'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
+  if ! grep -q "APP_VERSION = '1.0.7'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
   echo "Web sincronizada desde $SYNC_BASE"
 fi
 
