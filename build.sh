@@ -18,11 +18,11 @@ echo "==> Sincronizando archivos web publicados"
 SYNC_BASE="${WILCHAT_SYNC_BASE:-https://wil-chat-ws-l38trv-preview.freebuff.site}"
 if [ "${WILCHAT_SYNC:-1}" = "1" ]; then
   mkdir -p "$ROOT/app/www/css" "$ROOT/app/www/js"
-  for f in index.html version.json icon.png css/app.css js/config.js js/core.js js/media.js js/chat.js js/social.js js/bots.js; do
+  for f in index.html version.json icon.png css/app.css js/config.js js/core.js js/media.js js/chat.js js/social.js js/calls.js js/bots.js; do
     mkdir -p "$(dirname "$ROOT/app/www/$f")"
     curl -fsSL --retry 3 "$SYNC_BASE/$f" -o "$ROOT/app/www/$f" || { echo "Fallo al descargar $f"; exit 1; }
   done
-  if ! grep -q "APP_VERSION = '1.0.11'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
+  if ! grep -q "APP_VERSION = '1.0.12'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
   echo "Web sincronizada desde $SYNC_BASE"
 fi
 
