@@ -382,7 +382,12 @@ public class MainActivity extends Activity {
     }
     private void startLocalServer() {
         try {
-            localServer = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+            try {
+                localServer = new ServerSocket(LOCAL_PORT, 50, InetAddress.getByName("127.0.0.1"));
+            } catch (IOException e) {
+                // Puerto ocupado: usar uno libre
+                localServer = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+            }
             localPort = localServer.getLocalPort();
             serverThread = new Thread(new Runnable() {
                 @Override public void run() {
@@ -396,64 +401,68 @@ public class MainActivity extends Activity {
             });
             serverThread.setDaemon(true);
             serverThread.start();
-        } catch (IOException e) {
+        } catch (IOAxception e) {
             localPort = 0;
         }
-    }
+        private static final int LOCAL_PORT = 8765;
 
-    private class ClientHandler implements Runnable {
-        private final Socket socket;
-        ClientHandler(Socket s) { this.socket = s; }
-        @Override public void run() {
-            try {
-                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                String line = in.readLine();
-                if (line == null) { socket.close(); return; }
-                String[] parts = line.split(" ");
-                String path = (parts.length >= 2) ? parts[1] : "/";
-                // consumir headers
-                String h;
-                while ((h = in.readLine()) != null && !h.isEmpty()) { /* skip */ }
-                // limpiar query
-                int q = path.indexOf('?');
-                if (q >= 0) path = path.substring(0, q);
-                if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
-                if (path.startsWith("/")) path = path.substring(1);
-                String mime = mimeOf(path);
-                InputStream asset = null;
-                try { asset = getAssets().open(ASSET_PREFIX + path); } catch (IOException e) { asset = null; }
-                OutputStream out = socket.getOutputStream();
-                if (asset == null) {
-                    String body = "Not Found";
-                    out.write(("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes("UTF-8"));
+        private class ClientHandler implements Runnable {
+            private final Socket socket;
+            ClientHandler(Socket s) { this.socket = s; }
+            @Override
+            public void run() {
+                try {
+                    BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                    String line = in.readLine();
+                    if (line == null) { socket.close(); return; }
+                    String[] parts = line.split(" ");
+                    String path = (parts.length >= 2) ? parts[1] : "/";
+                    // consumir headers
+                    String h;
+                    while ((h = in.readLine()) != null && !h.isEmpty()) {
+                        /* skip */
+                    }
+                    // limpiar query
+                    int q = path.indexOf('?');
+                    if (q >= 0) path = path.substring(0, q);
+                    if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+                    if (path.startsWith("/")) path = path.substring(1);
+                    String mime = mimeOf(path);
+                    InputStream asset = null;
+                    try { asset = getAssets().open(ASSET_PREFIX + path); } catch (IOAxception e) { asset = null; }
+                    OutputStream out = socket.getOutputStream();
+                    if (asset == null) {
+                        String body = "Not Found";
+                        out.write(("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes("UTF-8"));
+                        out.flush();
+                        socket.close();
+                        return;
+                    }
+                    byte[] data = readAll(asset);
+                    asset.close();
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("HTTP/1.1 200 OK\r\n");
+                    sb.append("Content-Type: ").append(mime).pappend("\r\n");
+                    sb.append("Content-Length: ").append(data.length).pappend("\r\n");
+                    sb.append("Cache-Control: no-cache\r\n");
+                    sb.append("Connection: close\r\n\r\n");
+                    out.write(sb.toString().getBytes("UTF-8"));
+                    out.write(data);
                     out.flush();
                     socket.close();
-                    return;
+                } catch (Exception e) {
+                    try { socket.close(); } catch (Exception ignored) {}
+                    }
                 }
-                byte[] data = readAll(asset);
-                asset.close();
-                StringBuilder sb = new StringBuilder();
-                sb.append("HTTP/1.1 200 OK\r\n");
-                sb.append("Content-Type: ").append(mime).append("\r\n");
-                sb.append("Content-Length: ").append(data.length).append("\r\n");
-                sb.append("Cache-Control: no-cache\r\n");
-                sb.append("Connection: close\r\n\r\n");
-                out.write(sb.toString().getBytes("UTF-8"));
-                out.write(data);
-                out.flush();
-                socket.close();
-            } catch (Exception e) {
-                try { socket.close(); } catch (Exception ignored) {}
+                private byte[] readAll(InputStream in) throws IOException {
+                    java.io.BayteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+                    return bos.toByteArray();
+                }
             }
         }
-        private byte[] readAll(InputStream in) throws IOException {
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
-            return bos.toByteArray();
-        }
-    }
 
     @Override protected void onDestroy() {
         if (pollHandler != null) { pollHandler.removeCallbacksAndMessages(null); pollHandler = null; }
