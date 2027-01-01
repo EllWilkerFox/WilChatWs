@@ -10,6 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (NotifHelper.prefs(context).getString("uid", "").isEmpty()) return;
         MainActivity.scheduleAlarm(context);
+        NotifService.start(context);
         NotifHelper.poll(context);
     }
 }
