@@ -36,6 +36,11 @@ public class NotifHelper {
     public static final String ACTION_REPLY_SENT = "com.wilchat.ws.REPLY_SENT";
     public static final String KEY_REPLY = "reply_text";
     private static boolean polling = false;
+    private static final long CACHE_MS = 60000L;
+    private static long hidesAt = 0;
+    private static JSONArray hidesCache = null;
+    private static long namesAt = 0;
+    private static Map<String, String> namesCache = null;
 
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -76,11 +81,14 @@ public class NotifHelper {
 
         Set<String> hidden = new HashSet<String>();
         try {
-            String hraw = httpGet(API + "/api/message_hides");
-            if (hraw != null) {
-                JSONArray h = new JSONArray(hraw);
-                for (int i = 0; i < h.length(); i++) {
-                    JSONObject o = h.optJSONObject(i);
+            long now = System.currentTimeMillis();
+            if (hidesCache == null || now - hidesAt > CACHE_MS) {
+                String hraw = httpGet(API + "/api/message_hides");
+                if (hraw != null) { hidesCache = new JSONArray(hraw); hidesAt = now; }
+            }
+            if (hidesCache != null) {
+                for (int i = 0; i < hidesCache.length(); i++) {
+                    JSONObject o = hidesCache.optJSONObject(i);
                     if (o != null && uid.equals(o.optString("user_id"))) hidden.add(o.optString("message_id"));
                 }
             }
@@ -88,32 +96,41 @@ public class NotifHelper {
 
         Map<String, String> names = new HashMap<String, String>();
         try {
-            String craw = httpGet(API + "/api/contacts");
-            if (craw != null) {
-                JSONArray c = new JSONArray(craw);
-                for (int i = 0; i < c.length(); i++) {
-                    JSONObject o = c.optJSONObject(i);
-                    if (o != null && uid.equals(o.optString("owner_id"))) {
-                        String alias = o.isNull("alias") ? "" : o.optString("alias");
-                        if (!alias.isEmpty()) names.put(o.optString("contact_id"), alias);
+            long now = System.currentTimeMillis();
+            if (namesCache == null || now - namesAt > CACHE_MS) {
+                Map<String, String> nn = new HashMap<String, String>();
+                try {
+                    String craw = httpGet(API + "/api/contacts");
+                    if (craw != null) {
+                        JSONArray c = new JSONArray(craw);
+                        for (int i = 0; i < c.length(); i++) {
+                            JSONObject o = c.optJSONObject(i);
+                            if (o != null && uid.equals(o.optString("owner_id"))) {
+                                String alias = o.isNull("alias") ? "" : o.optString("alias");
+                                if (!alias.isEmpty()) nn.put(o.optString("contact_id"), alias);
+                            }
+                        }
                     }
-                }
+                } catch (Exception e) {}
+                try {
+                    String praw = httpGet(API + "/api/profiles");
+                    if (praw != null) {
+                        JSONArray p = new JSONArray(praw);
+                        for (int i = 0; i < p.length(); i++) {
+                            JSONObject o = p.optJSONObject(i);
+                            if (o == null) continue;
+                            String id = o.optString("id");
+                            if (nn.containsKey(id)) continue;
+                            String dn = o.isNull("display_name") ? "" : o.optString("display_name");
+                            String un = o.isNull("username") ? "" : o.optString("username");
+                            nn.put(id, !dn.isEmpty() ? dn : (!un.isEmpty() ? "@" + un : "Contacto"));
+                        }
+                    }
+                } catch (Exception e) {}
+                namesCache = nn;
+                namesAt = now;
             }
-        } catch (Exception e) {}
-        try {
-            String praw = httpGet(API + "/api/profiles");
-            if (praw != null) {
-                JSONArray p = new JSONArray(praw);
-                for (int i = 0; i < p.length(); i++) {
-                    JSONObject o = p.optJSONObject(i);
-                    if (o == null) continue;
-                    String id = o.optString("id");
-                    if (names.containsKey(id)) continue;
-                    String dn = o.isNull("display_name") ? "" : o.optString("display_name");
-                    String un = o.isNull("username") ? "" : o.optString("username");
-                    names.put(id, !dn.isEmpty() ? dn : (!un.isEmpty() ? "@" + un : "Contacto"));
-                }
-            }
+            if (namesCache != null) names.putAll(namesCache);
         } catch (Exception e) {}
 
         Map<String, Integer> counts = new HashMap<String, Integer>();
@@ -216,7 +233,7 @@ public class NotifHelper {
          .setShowWhen(true);
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         Notification notif = b.build();
-        try { nm.notify(id, notif); } catch (SecurityException e) { /* permiso denegado */ }
+        try { nm.notify(id, notif); } catch (SecurityException e) { /* permiso de notificaciones denegado */ }
     }
 
     public static void cancel(Context ctx, String peer) {
