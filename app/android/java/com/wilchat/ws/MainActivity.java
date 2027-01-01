@@ -2,15 +2,24 @@ package com.wilchat.ws;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.ClipData;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -20,6 +29,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,10 +42,15 @@ public class MainActivity extends Activity {
     private static final String ASSET_PREFIX = "www/";
     private static final int REQ_FILE = 1001;
     private static final int REQ_PERMS = 1002;
+    private static final int REQ_NOTIF = 1004;
+    private static final String ACTION_POLL = "com.wilchat.ws.POLL";
 
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermission;
+    private Handler pollHandler;
+    private BroadcastReceiver replyReceiver;
+    private String pendingPeer = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +76,8 @@ public class MainActivity extends Activity {
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
+
+        web.addJavascriptInterface(new NativeBridge(), "WilNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -89,6 +107,15 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (Exception e) { /* ignore */ }
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (pendingPeer != null) {
+                    String p = pendingPeer;
+                    pendingPeer = null;
+                    dispatchPeer(p);
+                }
             }
         });
 
@@ -152,8 +179,86 @@ public class MainActivity extends Activity {
         if (!missing.isEmpty()) {
             requestPermissions(missing.toArray(new String[0]), 1003);
         }
+        // Permiso de notificaciones (Android 13 o superior)
+        if (Build.VERSION.SDK_INT >= 33 && !has("android.permission.POST_NOTIFICATIONS")) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF);
+        }
+
+        // Recarga el chat cuando se responde desde una notificacion.
+        replyReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (web != null) web.evaluateJavascript("window.wilReloadChat && window.wilReloadChat();", null);
+            }
+        };
+        IntentFilter rf = new IntentFilter(NotifHelper.ACTION_REPLY_SENT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(replyReceiver, rf, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(replyReceiver, rf);
+
+        // Si la app se abrio tocando una notificacion, abrir ese chat.
+        String peer = getIntent() != null ? getIntent().getStringExtra("peer") : null;
+        if (peer != null && !peer.isEmpty()) pendingPeer = peer;
+
+        scheduleAlarm(this);
+        pollHandler = new Handler(Looper.getMainLooper());
+        pollHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                NotifHelper.poll(MainActivity.this);
+                if (pollHandler != null) pollHandler.postDelayed(this, 9000);
+            }
+        }, 6000);
 
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    static void scheduleAlarm(Context ctx) {
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            Intent i = new Intent(ctx, AlarmReceiver.class);
+            i.setAction(ACTION_POLL);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, 9001, i, flags);
+            am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 20000L, 60000L, pi);
+        } catch (Exception e) { /* ignore */ }
+    }
+
+    private void dispatchPeer(String peer) {
+        if (web == null || peer == null || peer.isEmpty()) return;
+        final String js = "window.wilOpenPeer && window.wilOpenPeer(" + JSONObject.quote(peer) + ");";
+        web.post(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(js, null); } });
+    }
+
+    private class NativeBridge {
+        @JavascriptInterface
+        public void startSession(String uid, String name) {
+            if (uid == null || uid.isEmpty()) return;
+            SharedPreferences sp = NotifHelper.prefs(MainActivity.this);
+            sp.edit().putString("uid", uid).putString("uname", name == null ? "" : name).apply();
+            scheduleAlarm(MainActivity.this);
+            NotifHelper.poll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void stopSession() {
+            SharedPreferences sp = NotifHelper.prefs(MainActivity.this);
+            sp.edit().remove("uid").remove("active_chat").remove("notified_peers").apply();
+            NotifHelper.cancelAll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setActiveChat(String peer) {
+            SharedPreferences sp = NotifHelper.prefs(MainActivity.this);
+            sp.edit().putString("active_chat", peer == null ? "" : peer).apply();
+            if (peer != null && !peer.isEmpty()) NotifHelper.cancel(MainActivity.this, peer);
+            NotifHelper.poll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void cancelNotification(String peer) {
+            if (peer != null && !peer.isEmpty()) NotifHelper.cancel(MainActivity.this, peer);
+        }
+
+        @JavascriptInterface
+        public boolean isNative() { return true; }
     }
 
     private String mimeOf(String path) {
@@ -223,6 +328,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null) {
+            String peer = intent.getStringExtra("peer");
+            if (peer != null && !peer.isEmpty()) {
+                if (web == null) pendingPeer = peer;
+                else dispatchPeer(peer);
+            }
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("(window.wilBack && window.wilBack()) === true", new ValueCallback<String>() {
@@ -232,7 +350,21 @@ public class MainActivity extends Activity {
         });
     }
 
-    @Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
-    @Override protected void onDestroy() { if (web != null) { web.loadUrl("about:blank"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onPause() {
+        NotifHelper.prefs(this).edit().putBoolean("foreground", false).apply();
+        if (web != null) web.onPause();
+        super.onPause();
+        NotifHelper.poll(this);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        NotifHelper.prefs(this).edit().putBoolean("foreground", true).apply();
+        if (web != null) web.onResume();
+    }
+    @Override protected void onDestroy() {
+        if (pollHandler != null) { pollHandler.removeCallbacksAndMessages(null); pollHandler = null; }
+        try { if (replyReceiver != null) unregisterReceiver(replyReceiver); } catch (Exception e) {}
+        if (web != null) { web.loadUrl("about:blank"); web.destroy(); web = null; }
+        super.onDestroy();
+    }
 }
