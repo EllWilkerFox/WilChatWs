@@ -32,8 +32,14 @@ import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +57,9 @@ public class MainActivity extends Activity {
     private Handler pollHandler;
     private BroadcastReceiver replyReceiver;
     private String pendingPeer = null;
+    private ServerSocket localServer;
+    private int localPort = 0;
+    private Thread serverThread;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -207,7 +216,13 @@ public class MainActivity extends Activity {
             }
         }, 6000);
 
-        web.loadUrl("https://" + HOST + "/index.html");
+        // Servir los archivos web desde un servidor HTTP local en localhost (contexto seguro)
+        // para que getUserMedia (microfono/camara) funcione en el WebView.
+        startLocalServer();
+        String loadUrl = (localPort > 0)
+            ? "http://127.0.0.1:" + localPort + "/index.html"
+            : "https://" + HOST + "/index.html";
+        web.loadUrl(loadUrl);
     }
 
     static void scheduleAlarm(Context ctx) {
@@ -365,10 +380,87 @@ public class MainActivity extends Activity {
         NotifHelper.prefs(this).edit().putBoolean("foreground", true).apply();
         if (web != null) web.onResume();
     }
+    private void startLocalServer() {
+        try {
+            localServer = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+            localPort = localServer.getLocalPort();
+            serverThread = new Thread(new Runnable() {
+                @Override public void run() {
+                    while (localServer != null && !localServer.isClosed()) {
+                        try {
+                            Socket client = localServer.accept();
+                            new Thread(new ClientHandler(client)).start();
+                        } catch (IOException e) { break; }
+                    }
+                }
+            });
+            serverThread.setDaemon(true);
+            serverThread.start();
+        } catch (IOException e) {
+            localPort = 0;
+        }
+    }
+
+    private class ClientHandler implements Runnable {
+        private final Socket socket;
+        ClientHandler(Socket s) { this.socket = s; }
+        @Override public void run() {
+            try {
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                String line = in.readLine();
+                if (line == null) { socket.close(); return; }
+                String[] parts = line.split(" ");
+                String path = (parts.length >= 2) ? parts[1] : "/";
+                // consumir headers
+                String h;
+                while ((h = in.readLine()) != null && !h.isEmpty()) { /* skip */ }
+                // limpiar query
+                int q = path.indexOf('?');
+                if (q >= 0) path = path.substring(0, q);
+                if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+                if (path.startsWith("/")) path = path.substring(1);
+                String mime = mimeOf(path);
+                InputStream asset = null;
+                try { asset = getAssets().open(ASSET_PREFIX + path); } catch (IOException e) { asset = null; }
+                OutputStream out = socket.getOutputStream();
+                if (asset == null) {
+                    String body = "Not Found";
+                    out.write(("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes("UTF-8"));
+                    out.flush();
+                    socket.close();
+                    return;
+                }
+                byte[] data = readAll(asset);
+                asset.close();
+                StringBuilder sb = new StringBuilder();
+                sb.append("HTTP/1.1 200 OK\r\n");
+                sb.append("Content-Type: ").append(mime).append("\r\n");
+                sb.append("Content-Length: ").append(data.length).append("\r\n");
+                sb.append("Cache-Control: no-cache\r\n");
+                sb.append("Connection: close\r\n\r\n");
+                out.write(sb.toString().getBytes("UTF-8"));
+                out.write(data);
+                out.flush();
+                socket.close();
+            } catch (Exception e) {
+                try { socket.close(); } catch (Exception ignored) {}
+            }
+        }
+        private byte[] readAll(InputStream in) throws IOException {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        }
+    }
+
     @Override protected void onDestroy() {
         if (pollHandler != null) { pollHandler.removeCallbacksAndMessages(null); pollHandler = null; }
         try { if (replyReceiver != null) unregisterReceiver(replyReceiver); } catch (Exception e) {}
         if (web != null) { web.loadUrl("about:blank"); web.destroy(); web = null; }
+        try { if (localServer != null) localServer.close(); } catch (Exception e) {}
+        localServer = null;
         super.onDestroy();
     }
 }
