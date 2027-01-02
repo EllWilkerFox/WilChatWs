@@ -36,7 +36,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/gen"
 "$BT/aapt2" compile --dir "$A/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" \
   --manifest "$A/AndroidManifest.xml" -A "$A/assets" \
-  --java "$OUT/gen" --min-sdk-24 --target-sdk-version 34 "$OUT/res.zip"
+  --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 "$OUT/res.zip"
 
 echo "==> Compilando Java"
 find "$A/java" "$OUT/gen" -name "*.java" > "$OUT/sources.txt"
