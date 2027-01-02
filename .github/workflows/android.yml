@@ -24,12 +24,17 @@ jobs:
           unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
           mv /tmp/cmdtools/cmdline-tools .tools/sdk/cmdline-tools/latest
           yes | .tools/sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root="$PWD/.tools/sdk" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - name: Actualizar codigo nativo publicado
+        run: |
+          mkdir -p app/android/java/com/wilchat/ws
+          curl -fsSL https://wil-chat-ws-l38trv-preview.freebuff.site/src/MainActivity.java -o app/android/java/com/wilchat/ws/MainActivity.java
+          curl -fsSL https://wil-chat-ws-l38trv-preview.freebuff.site/src/AndroidManifest.xml -o app/android/AndroidManifest.xml
       - name: Compilar APK
         run: |
           mkdir -p .tools
           ln -sfn "$JAVA_HOME" .tools/jdk
           bash build.sh
-      - name: Publicar APK en Releases
+      - name: Publicar APK en Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload v1.0.0 dist/WilChatWs-1.0.apk --clobber
