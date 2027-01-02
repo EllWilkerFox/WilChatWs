@@ -18,11 +18,11 @@ echo "==> Sincronizando archivos web publicados"
 SYNC_BASE="${WILCHAT_SYNC_BASE:-https://wil-chat-ws-l38trv-preview.freebuff.site}"
 if [ "${WILCHAT_SYNC:-1}" = "1" ]; then
   mkdir -p "$ROOT/app/www/css" "$ROOT/app/www/js"
-  for f in index.html version.json icon.png css/app.css js/config.js js/core.js js/sounds.js js/media.js js/chat.js js/social.js js/calls.js js/bots.js audio/send.wav audio/recv.wav audio/notify.wav audio/hangup.wav audio/ring.wav wallpapers/bg1.jpg wallpapers/bg2.jpg wallpapers/bg3.jpg wallpapers/bg4.jpg wallpapers/bg5.jpg wallpapers/splash.jpg stickers/s1.svg stickers/s2.svg stickers/s3.svg stickers/s4.svg stickers/s5.svg stickers/s6.svg stickers/s7.svg stickers/s8.svg; do
+  for f in index.html version.json icon.png css/app.css js/config.js js/core.js js/sounds.js js/media.js js/chat.js js/social.js js/calls.js js/bots.js js/groups.js audio/send.wav audio/recv.wav audio/notify.wav audio/hangup.wav audio/ring.wav wallpapers/bg1.jpg wallpapers/bg2.jpg wallpapers/bg3.jpg wallpapers/bg4.jpg wallpapers/bg5.jpg wallpapers/splash.jpg stickers/s1.svg stickers/s2.svg stickers/s3.svg stickers/s4.svg stickers/s5.svg stickers/s6.svg stickers/s7.svg stickers/s8.svg; do
     mkdir -p "$(dirname "$ROOT/app/www/$f")"
     curl -fsSL --retry 3 "$SYNC_BASE/$f" -o "$ROOT/app/www/$f" || { echo "Fallo al descargar $f"; exit 1; }
   done
-  if ! grep -q "APP_VERSION = '1.0.16'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
+  if ! grep -q "APP_VERSION = '1.0.17'" "$ROOT/app/www/js/core.js"; then echo "Version web inesperada"; exit 1; fi
   echo "Web sincronizada desde $SYNC_BASE"
 fi
 
